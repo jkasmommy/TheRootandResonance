@@ -1,15 +1,30 @@
 const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 
 export default async function handler(req, res) {
+  // Add CORS headers
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'POST');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+
+  if (req.method === 'OPTIONS') {
+    return res.status(200).end();
+  }
+
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
+  // Log for debugging
+  console.log('Checkout request received');
+  console.log('Stripe key exists:', !!process.env.STRIPE_SECRET_KEY);
+  console.log('Request body:', JSON.stringify(req.body));
+
   try {
     const { items } = req.body;
 
     if (!items || !Array.isArray(items) || items.length === 0) {
+      console.error('Invalid items:', items);
       return res.status(400).json({ error: 'No items provided' });
     }
 
@@ -25,7 +40,6 @@ export default async function handler(req, res) {
           product_data: {
             name: item.name,
             description: item.description || '',
-            images: item.image ? [item.image] : [],
           },
           unit_amount: Math.round(item.price * 100), // Convert to cents
         },
@@ -33,13 +47,21 @@ export default async function handler(req, res) {
       };
     });
 
+    console.log('Line items created:', JSON.stringify(lineItems));
+
+    // Get the origin from headers
+    const origin = req.headers.origin || req.headers.referer || 'https://therootandresonance.vercel.app';
+    const baseUrl = origin.replace(/\/$/, ''); // Remove trailing slash
+
+    console.log('Using origin:', baseUrl);
+
     // Create Stripe Checkout session
     const session = await stripe.checkout.sessions.create({
       payment_method_types: ['card'],
       line_items: lineItems,
       mode: 'payment',
-      success_url: `${req.headers.origin || 'https://your-domain.com'}/success.html?session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${req.headers.origin || 'https://your-domain.com'}/cancel.html`,
+      success_url: `${baseUrl}/success.html?session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${baseUrl}/cancel.html`,
       shipping_address_collection: {
         allowed_countries: ['US', 'CA'],
       },
@@ -49,6 +71,7 @@ export default async function handler(req, res) {
       },
     });
 
+    console.log('Stripe session created:', session.id);
     res.status(200).json({ url: session.url });
 
   } catch (error) {

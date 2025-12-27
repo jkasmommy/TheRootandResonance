@@ -276,6 +276,8 @@ class Cart {
                 checkoutBtn.disabled = true;
             }
 
+            console.log('Sending checkout request with items:', this.items);
+
             const response = await fetch('/api/create-checkout-session', {
                 method: 'POST',
                 headers: {
@@ -286,17 +288,32 @@ class Cart {
                 })
             });
 
+            console.log('Checkout response status:', response.status);
+            
             const data = await response.json();
+            console.log('Checkout response data:', data);
 
             if (response.ok && data.url) {
                 // Redirect to Stripe Checkout
+                console.log('Redirecting to Stripe:', data.url);
                 window.location.href = data.url;
             } else {
-                throw new Error(data.error || 'Failed to create checkout session');
+                throw new Error(data.error || `HTTP ${response.status}: Failed to create checkout session`);
             }
         } catch (error) {
             console.error('Checkout error:', error);
-            alert('Failed to proceed to checkout. Please try again.');
+            
+            // Show user-friendly error message
+            let errorMessage = 'Failed to proceed to checkout. ';
+            if (error.message.includes('fetch')) {
+                errorMessage += 'Please check your internet connection and try again.';
+            } else if (error.message.includes('stripe')) {
+                errorMessage += 'Payment system temporarily unavailable. Please try again in a few moments.';
+            } else {
+                errorMessage += 'Please try again or contact support if the problem persists.';
+            }
+            
+            alert(errorMessage);
             
             // Reset button
             const checkoutBtn = document.querySelector('.checkout-btn');
@@ -310,6 +327,79 @@ class Cart {
 
 // Initialize cart
 const cart = new Cart();
+
+// Product Modal Functionality
+function showProductModal(productId) {
+    const product = PRODUCTS[productId];
+    if (!product) {
+        console.error('Product not found:', productId);
+        return;
+    }
+
+    // Create modal HTML
+    const modalHTML = `
+        <div class="product-modal fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
+            <div class="modal-content bg-cream rounded-lg max-w-2xl w-full max-h-90vh overflow-y-auto">
+                <div class="modal-header flex justify-between items-center p-6 border-b border-muted-green">
+                    <h2 class="text-2xl font-display text-charcoal">${product.name}</h2>
+                    <button class="close-modal text-charcoal hover:text-gold text-2xl" onclick="closeProductModal()">&times;</button>
+                </div>
+                <div class="modal-body p-6">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div class="product-image">
+                            <img src="${product.image}" alt="${product.name}" class="w-full h-64 object-cover rounded-lg">
+                        </div>
+                        <div class="product-details">
+                            <div class="price mb-4">
+                                <span class="text-3xl font-bold text-gold">$${product.price.toFixed(2)}</span>
+                            </div>
+                            <div class="description mb-6">
+                                <p class="text-charcoal leading-relaxed">${product.description}</p>
+                            </div>
+                            <div class="actions flex gap-3">
+                                <button class="add-to-cart-btn flex-1 bg-sage text-cream px-6 py-3 rounded hover:bg-opacity-80 transition-colors duration-300" onclick="cart.addItem('${product.id}'); closeProductModal();">
+                                    Add to Cart
+                                </button>
+                                <button class="close-btn bg-charcoal text-cream px-6 py-3 rounded hover:bg-opacity-80 transition-colors duration-300" onclick="closeProductModal()">
+                                    Close
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `;
+
+    // Add modal to page
+    document.body.insertAdjacentHTML('beforeend', modalHTML);
+
+    // Add click outside to close
+    const modal = document.querySelector('.product-modal');
+    modal.addEventListener('click', (e) => {
+        if (e.target === modal) {
+            closeProductModal();
+        }
+    });
+
+    // Prevent body scroll
+    document.body.style.overflow = 'hidden';
+}
+
+function closeProductModal() {
+    const modal = document.querySelector('.product-modal');
+    if (modal) {
+        modal.remove();
+    }
+    document.body.style.overflow = 'auto';
+}
+
+// Close modal with Escape key
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+        closeProductModal();
+    }
+});
 
 // Product rendering functions - Updated to match existing HTML structure
 function renderProducts(productsToShow = null) {
@@ -338,9 +428,14 @@ function createProductCard(product) {
             <div class="product-info p-6">
                 <h3 class="product-title font-display text-xl text-charcoal mb-2">${product.name}</h3>
                 <p class="product-description text-charcoal mb-4">${product.description}</p>
-                <div class="flex items-center justify-between">
+                <div class="flex items-center justify-between mb-4">
                     <div class="product-price font-bold text-gold text-lg">$${product.price.toFixed(2)}</div>
-                    <button class="add-to-cart-btn bg-sage text-cream px-4 py-2 rounded hover:bg-opacity-80 transition-colors duration-300" onclick="cart.addItem('${product.id}')">
+                </div>
+                <div class="flex gap-2">
+                    <button class="view-details-btn flex-1 bg-charcoal text-cream px-4 py-2 rounded hover:bg-opacity-80 transition-colors duration-300" onclick="showProductModal('${product.id}')">
+                        View Details
+                    </button>
+                    <button class="add-to-cart-btn flex-1 bg-sage text-cream px-4 py-2 rounded hover:bg-opacity-80 transition-colors duration-300" onclick="cart.addItem('${product.id}')">
                         Add to Cart
                     </button>
                 </div>
